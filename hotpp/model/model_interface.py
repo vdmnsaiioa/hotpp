@@ -72,10 +72,14 @@ class LitAtomicModule(pl.LightningModule):
                     charge1.append(charge[i])
                 elif atomic_number[i] == 2:
                     charge2.append(charge[i])
+            charge1 = np.array(charge1)
+            charge2 = np.array(charge2)
+            charge1 = np.random.choice(charge1, size=20, replace=False)
+            charge2 = np.random.choice(charge2, size=20, replace=False)
             with open(f'validation_outputs_charge.txt', 'a') as f:
                 f.write(f'epoch: {self.current_epoch}|')
                 f.write(f'step: {self.trainer.global_step}|')
-                f.write(f'batch:{batch_idx} | charge1:{charge1} | charge2:{charge2}\n')
+                f.write(f'batch:{batch_idx}\ncharge1:{charge1}\ncharge2:{charge2}\n')
         else:
             self.model(batch, self.p_dict["Train"]['targetProp'], create_graph=False)
         loss, loss_dict = self.loss_calculator.get_loss(batch, verbose=True)
