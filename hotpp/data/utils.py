@@ -8,6 +8,7 @@ from ase.neighborlist import neighbor_list
 from typing import Optional, List, Iterator, Union
 import logging
 import numpy as np
+from ase import Atoms
 
 
 log = logging.getLogger(__name__)
@@ -29,7 +30,14 @@ def register_dataset(name: str):
 class AtomsDataset(Dataset, abc.ABC):
 
     @staticmethod
-    def atoms_to_data(atoms, cutoff, properties=['energy', 'forces'], spin=False):
+    def atoms_to_data(
+        atoms: Atoms,
+        cutoff: float,
+        properties: Optional[List] = None,
+        spin: bool = False,
+    ):
+        if properties is None:
+            properties = ['energy', 'forces']
         dim = len(atoms.get_cell())
         idx_i, idx_j, offset = neighbor_list(
             "ijS", atoms, cutoff, self_interaction=False
@@ -46,48 +54,42 @@ class AtomsDataset(Dataset, abc.ABC):
             "offset": torch.tensor(offset, dtype=EnvPara.FLOAT_PRECISION),
         }
 
-        if spin:
-            if 'spin' not in atoms.info:
+        def fetch_property(prop_name, getter, default=None):
+            """Try to fetch prop with function 'getter' if prop not in atoms.info"""
+            if prop_name not in atoms.info:
                 try:
-                    atoms.info['spin'] = atoms.get_magnetic_moments()
-                except:
-                    atoms.info['spin'] = np.zeros((len(atoms), 3))
+                    atoms.info[prop_name] = getter()
+                except Exception:
+                    if default is not None:
+                        atoms.info[prop_name] = default
+
+        if spin:
+            fetch_property(
+                "spin", atoms.get_magnetic_moments, np.zeros((len(atoms), 3))
+            )
             data['spin'] = torch.tensor(
                 atoms.info['spin'], dtype=EnvPara.FLOAT_PRECISION
             )
 
         if 'energy' in properties:
-            if 'energy' not in atoms.info:
-                try:
-                    atoms.info['energy'] = atoms.get_potential_energy()
-                except:
-                    pass
-
+            fetch_property('energy', atoms.get_potential_energy)
         if 'forces' in properties:
-            if 'forces' not in atoms.info:
-                try:
-                    atoms.info['forces'] = atoms.get_forces()
-                except:
-                    pass
-
+            fetch_property('forces', atoms.get_forces)
         if 'dipole' in properties:
-            if 'dipole' not in atoms.info:
-                try:
-                    atoms.info['dipole'] = atoms.get_dipole_moment()
-                except:
-                    pass
+            fetch_property('dipole', atoms.get_dipole_moment)
+
+        if 'stress' in properties:
+            data["volume"] = torch.tensor(
+                [atoms.get_volume()], dtype=EnvPara.FLOAT_PRECISION
+            )
 
         if 'virial' in properties or 'stress' in properties:
-            if 'stress' in properties:
-                data["volume"] = torch.tensor([atoms.get_volume()], dtype=EnvPara.FLOAT_PRECISION)
+
             data["scaling"] = torch.eye(dim, dtype=EnvPara.FLOAT_PRECISION).view(
                 1, dim, dim
             )
-            if 'stress' not in atoms.info:
-                try:
-                    atoms.info['stress'] = atoms.get_stress()
-                except:
-                    pass
+            fetch_property('stress', atoms.get_stress)
+            # convert 6 stress to 3*3 if needed
             if 'stress' in atoms.info:
                 stress = np.array(atoms.info['stress'])
                 if stress.shape == (6,):
@@ -101,9 +103,10 @@ class AtomsDataset(Dataset, abc.ABC):
                 atoms.info['stress'] = stress
                 if 'virial' not in atoms.info and 'virial' in properties:
                     atoms.info['virial'] = -atoms.get_volume() * stress
-            if 'virial' in atoms.info and 'stress' not in atoms.info and 'stress' in properties:
-                atoms.info['stress'] = -atoms.info['virial'] / atoms.get_volume()
 
+            if 'virial' in atoms.info:
+                if 'stress' not in atoms.info and 'stress' in properties:
+                    atoms.info['stress'] = -atoms.info['virial'] / atoms.get_volume()
 
         padding_shape = {
             'site_energy': (len(atoms)),

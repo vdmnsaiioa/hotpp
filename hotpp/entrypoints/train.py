@@ -264,7 +264,11 @@ def get_cutoff(p_dict):
 def get_radial(p_dict, cutoff_fn):
     cutoff = p_dict['cutoff']
     radial_dict = p_dict['Model']['RadialLayer']
-    if "bessel" in radial_dict['type']:
+    if "gaussian" in radial_dict['type']:
+        radial_fn = BehlerG2(
+            r_max=cutoff, n_max=radial_dict['nBasis'], cutoff_fn=cutoff_fn
+        )
+    elif "bessel" in radial_dict['type']:
         radial_fn = BesselPoly(
             r_max=cutoff, n_max=radial_dict['nBasis'], cutoff_fn=cutoff_fn
         )
@@ -419,7 +423,12 @@ def get_model(p_dict, elements, mean, ground_energy, std, n_neighbor):
 
 
 def main(
-    *args, input_file='input.yaml', output_folder='outDir', load_model=None, load_checkpoint=None, **kwargs
+    *args,
+    input_file='input.yaml',
+    output_folder='outDir',
+    load_model=None,
+    load_checkpoint=None,
+    **kwargs,
 ):
     # Default values
     p_dict = DefaultPara
@@ -512,9 +521,18 @@ def main(
 
     if load_checkpoint is not None:
         log.info(f"Load checkpoints from {load_checkpoint}")
-        trainer.fit(lit_model, train_dataloaders=dataset.train_dataloader(), val_dataloaders=dataset.val_dataloader(), ckpt_path=load_checkpoint)
+        trainer.fit(
+            lit_model,
+            train_dataloaders=dataset.train_dataloader(),
+            val_dataloaders=dataset.val_dataloader(),
+            ckpt_path=load_checkpoint,
+        )
     else:
-        trainer.fit(lit_model, train_dataloaders=dataset.train_dataloader(), val_dataloaders=dataset.val_dataloader())
+        trainer.fit(
+            lit_model,
+            train_dataloaders=dataset.train_dataloader(),
+            val_dataloaders=dataset.val_dataloader(),
+        )
 
 
 if __name__ == "__main__":
