@@ -37,7 +37,7 @@ class AtomsDataset(Dataset, abc.ABC):
         spin: bool = False,
     ):
         if properties is None:
-            properties = ['energy', 'forces']
+            properties = ["energy", "forces"]
         dim = len(atoms.get_cell())
         idx_i, idx_j, offset = neighbor_list(
             "ijS", atoms, cutoff, self_interaction=False
@@ -67,31 +67,31 @@ class AtomsDataset(Dataset, abc.ABC):
             fetch_property(
                 "spin", atoms.get_magnetic_moments, np.zeros((len(atoms), 3))
             )
-            data['spin'] = torch.tensor(
-                atoms.info['spin'], dtype=EnvPara.FLOAT_PRECISION
+            data["spin"] = torch.tensor(
+                atoms.info["spin"], dtype=EnvPara.FLOAT_PRECISION
             )
 
-        if 'energy' in properties:
-            fetch_property('energy', atoms.get_potential_energy)
-        if 'forces' in properties:
-            fetch_property('forces', atoms.get_forces)
-        if 'dipole' in properties:
-            fetch_property('dipole', atoms.get_dipole_moment)
+        if "energy" in properties:
+            fetch_property("energy", atoms.get_potential_energy)
+        if "forces" in properties:
+            fetch_property("forces", atoms.get_forces)
+        if "dipole" in properties:
+            fetch_property("dipole", atoms.get_dipole_moment)
 
-        if 'stress' in properties:
+        if "stress" in properties:
             data["volume"] = torch.tensor(
                 [atoms.get_volume()], dtype=EnvPara.FLOAT_PRECISION
             )
 
-        if 'virial' in properties or 'stress' in properties:
+        if "virial" in properties or "stress" in properties:
 
             data["scaling"] = torch.eye(dim, dtype=EnvPara.FLOAT_PRECISION).view(
                 1, dim, dim
             )
-            fetch_property('stress', atoms.get_stress)
+            fetch_property("stress", atoms.get_stress)
             # convert 6 stress to 3*3 if needed
-            if 'stress' in atoms.info:
-                stress = np.array(atoms.info['stress'])
+            if "stress" in atoms.info:
+                stress = np.array(atoms.info["stress"])
                 if stress.shape == (6,):
                     stress = np.array(
                         [
@@ -100,46 +100,46 @@ class AtomsDataset(Dataset, abc.ABC):
                             [stress[4], stress[3], stress[2]],
                         ]
                     )
-                atoms.info['stress'] = stress
-                if 'virial' not in atoms.info and 'virial' in properties:
-                    atoms.info['virial'] = -atoms.get_volume() * stress
+                atoms.info["stress"] = stress
+                if "virial" not in atoms.info and "virial" in properties:
+                    atoms.info["virial"] = -atoms.get_volume() * stress
 
-            if 'virial' in atoms.info:
-                if 'stress' not in atoms.info and 'stress' in properties:
-                    atoms.info['stress'] = -atoms.info['virial'] / atoms.get_volume()
+            if "virial" in atoms.info:
+                if "stress" not in atoms.info and "stress" in properties:
+                    atoms.info["stress"] = -atoms.info["virial"] / atoms.get_volume()
 
         padding_shape = {
-            'site_energy': (len(atoms)),
-            'energy': (1),
-            'forces': (len(atoms), dim),
-            'virial': (1, dim, dim),
-            'stress': (1, dim, dim),
-            'dipole': (1, dim),
-            'polarizability': (1, dim, dim),
-            'spin_torques': (len(atoms), dim),
-            'direct_forces': (len(atoms), dim),
-            'peratom_tensor': (len(atoms), dim, dim),
-            'l3_tensor': (1, dim, dim, dim),
-            'peratom_l3_tensor': (len(atoms), dim, dim, dim),
+            "site_energy": (len(atoms)),
+            "energy": (1),
+            "forces": (len(atoms), dim),
+            "virial": (1, dim, dim),
+            "stress": (1, dim, dim),
+            "dipole": (1, dim),
+            "polarizability": (1, dim, dim),
+            "spin_torques": (len(atoms), dim),
+            "direct_forces": (len(atoms), dim),
+            "peratom_tensor": (len(atoms), dim, dim),
+            "l3_tensor": (1, dim, dim, dim),
+            "peratom_l3_tensor": (len(atoms), dim, dim, dim),
         }
         for key in properties:
             if key in atoms.info:
-                data[key + '_t'] = torch.tensor(
+                data[key + "_t"] = torch.tensor(
                     atoms.info[key], dtype=EnvPara.FLOAT_PRECISION
                 ).reshape(padding_shape[key])
-                if key + 'weight' in atoms.info:
-                    data[key + '_weight'] = torch.tensor(
-                        atoms.info[key + '_weight'], dtype=EnvPara.FLOAT_PRECISION
+                if key + "weight" in atoms.info:
+                    data[key + "_weight"] = torch.tensor(
+                        atoms.info[key + "_weight"], dtype=EnvPara.FLOAT_PRECISION
                     ).reshape(padding_shape[key])
                 else:
-                    data[key + '_weight'] = torch.ones(
+                    data[key + "_weight"] = torch.ones(
                         padding_shape[key], dtype=EnvPara.FLOAT_PRECISION
                     )
             else:
-                data[key + '_t'] = torch.zeros(
+                data[key + "_t"] = torch.zeros(
                     padding_shape[key], dtype=EnvPara.FLOAT_PRECISION
                 )
-                data[key + '_weight'] = torch.zeros(
+                data[key + "_weight"] = torch.zeros(
                     padding_shape[key], dtype=EnvPara.FLOAT_PRECISION
                 )
         return data
