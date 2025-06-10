@@ -55,6 +55,7 @@ class SelfInteractionSpinLayer(nn.Module):
                 for way in range(max_way + 1)
             ]
         )
+        self.linear_o_scalar = nn.Linear(input_dim, output_dim, bias=False)
 
     def forward(
         self,
@@ -68,10 +69,19 @@ class SelfInteractionSpinLayer(nn.Module):
                         Dict[str, torch.Tensor], {}
                     )
                 for parity in input_tensors[way]:
-                    # swap channel axis and the last dim axis
-                    input_tensor = torch.transpose(input_tensors[way][parity], 1, -1)
-                    output_tensor = linear(input_tensor)
-                    output_tensors[way][parity] = torch.transpose(output_tensor, 1, -1)
+                    if way == 0 and parity != "ee":
+                        output_tensors[way][parity] = self.linear_o_scalar(
+                            input_tensors[way][parity]
+                        )
+                    else:
+                        # swap channel axis and the last dim axis
+                        input_tensor = torch.transpose(
+                            input_tensors[way][parity], 1, -1
+                        )
+                        output_tensor = linear(input_tensor)
+                        output_tensors[way][parity] = torch.transpose(
+                            output_tensor, 1, -1
+                        )
         return output_tensors
 
 
@@ -149,7 +159,15 @@ class NonLinearSpinLayer(nn.Module):
                         Dict[str, torch.Tensor], {}
                     )
                 for parity in input_tensors[way]:
-                    output_tensors[way][parity] = activate(input_tensors[way][parity])
+                    if way == 0 and parity != "ee":
+                        # for the scalar part, we use sigmoid activation
+                        output_tensors[way][parity] = (
+                            torch.sigmoid(input_tensors[way][parity]) - 0.5
+                        )
+                    else:
+                        output_tensors[way][parity] = activate(
+                            input_tensors[way][parity]
+                        )
         return output_tensors
 
 
@@ -266,7 +284,6 @@ class SOCSpinConvLayer(nn.Module):
         r = torch.jit.annotate(PARITY_TENSOR, {})
         for l in r_:
             r[l] = {PARITY_TO_LABEL[3 - (l % 2) * 2]: r_[l]}
-
         noder = self.node_r_product(node, r)
         return self.noder_spin_product(noder, spin)
 
@@ -326,7 +343,9 @@ class SOCSpinMiaoBlock(nn.Module):
                         _scatter_add(message[way][parity], idx_i, dim_size=n_atoms)
                         / self.norm_factor
                     )
+
             res_info = self.non_linear(self.self_interact(res_info))
+
             return spin_res_add(node_info, res_info), edge_info
         else:
             return node_info, edge_info
@@ -428,14 +447,21 @@ class SOCSpinMiaoNet(AtomicModule):
 
         for en_equivalent in self.en_equivalent_spin_blocks:
             node_info, edge_info = en_equivalent(node_info, edge_info, batch_data)
-            # print(node_info[0]["ee"][16, :5])
-        # print("ee", node_info[0]["ee"][:10, :10])
-        # print("oo", node_info[0]["oo"][:10, :10])
+            # for l in range(1):
+            #     for k in ["ee", "oe", "eo", "oo"]:
+            #         if k in input_tensors[l]:
+            #             xx = input_tensors[l][k][:, 0]
+            #             print(
+            #                 l,
+            #                 k,
+            #                 xx.reshape(2, -1, *xx.shape[1:]).transpose(0, 1).sum(0),
+            #             )
+            # print("!!!!!!!!!!!!!!!!")
+
         out = torch.jit.annotate(Dict[int, torch.Tensor], {})
         for l in node_info:
             if "ee" in node_info[l]:
                 out[l] = node_info[l]["ee"]
-        # print(out[0][16, :5])
         output_tensors = self.readout_layer(out, batch_data)
         if "site_energy" in output_tensors:
             output_tensors["site_energy"] = (
