@@ -26,6 +26,7 @@ class MiaoCalculator(Calculator):
         model_file: str = "model.pt",
         device: str = "cpu",
         double: bool = True,
+        spin: bool = False,
         **kwargs,
     ) -> None:
         Calculator.__init__(self, **kwargs)
@@ -36,6 +37,7 @@ class MiaoCalculator(Calculator):
             self.model = self.model.double()
             self.precision = torch.double
         self.cutoff = float(self.model.cutoff.detach().cpu().numpy())
+        self.spin = spin
 
     def calculate(
         self,
@@ -68,6 +70,11 @@ class MiaoCalculator(Calculator):
             ),
             "batch": torch.zeros(len(atoms), dtype=torch.long, device=self.device),
         }
+
+        if self.spin:
+            data["spin"] = torch.tensor(
+                atoms.info["spin"], dtype=self.precision, device=self.device
+            )
 
         data = self.model(data, properties, create_graph=False)
         if "energy" in properties:
