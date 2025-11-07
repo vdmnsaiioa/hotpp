@@ -65,6 +65,65 @@ class ELECTRA(L.LightningModule, IOMixIn):
         self.cutoff = config['hotpp_cutoff']
         self.negative_contributions = config['negative_contributions']
         self.config = config
+
+        # Scalar normalization statistics used to denormalize the readout.
+        energy_mean = config.get("energy_mean")
+        energy_std = config.get("energy_std")
+        energy_samples: list[float] = []
+
+        if energy_mean is None or energy_std is None:
+            csv_path = config.get("energy_csv")
+            if csv_path:
+                try:
+                    energy_dict = load_csv_to_dict(csv_path, "file", "energy")
+                except Exception as exc:
+                    logger.warning("Failed to read energy CSV '%s': %s", csv_path, exc)
+                else:
+                    file_candidates = train_files or []
+                    for file_path in file_candidates:
+                        key = os.path.basename(file_path).split('.')[0]
+                        key = key.lstrip('0') or '0'
+                        raw_value = energy_dict.get(key)
+                        if raw_value in (None, "None", ""):
+                            continue
+                        try:
+                            energy_samples.append(float(raw_value))
+                        except (TypeError, ValueError):
+                            logger.debug(
+                                "Skipping non-numeric energy value '%s' for key '%s'",
+                                raw_value,
+                                key,
+                            )
+                    if not energy_samples:
+                        for raw_value in energy_dict.values():
+                            if raw_value in (None, "None", ""):
+                                continue
+                            try:
+                                energy_samples.append(float(raw_value))
+                            except (TypeError, ValueError):
+                                continue
+            else:
+                logger.debug(
+                    "No energy CSV provided; falling back to default normalization stats"
+                )
+
+        if energy_mean is None and energy_samples:
+            energy_mean = float(np.mean(energy_samples))
+        if energy_std is None and energy_samples:
+            energy_std = float(np.std(energy_samples, ddof=0))
+
+        if energy_mean is None:
+            energy_mean = config.get("target_mean", 0.0)
+        if energy_std is None:
+            energy_std = config.get("target_std", 1.0)
+        if energy_std == 0:
+            logger.warning(
+                "Energy standard deviation evaluated to zero; defaulting to 1.0 to avoid division by zero"
+            )
+            energy_std = 1.0
+
+        self.scalar_target_mean = float(energy_mean)
+        self.scalar_target_std = float(energy_std)
         self.train_files = train_files
         self.validation_files = validation_files
         self.test_files = test_files
@@ -85,6 +144,18 @@ class ELECTRA(L.LightningModule, IOMixIn):
 
         self.cutoff = config['hotpp_cutoff']
         dtype = matgl.float_th
+        self.precision = torch.float32
+        # Mirror the HOTPP modules by exposing the scalar normalization
+        # statistics as ``mean``/``std`` buffers so denormalization uses the
+        # exact same tensors.
+        self.register_buffer(
+            "mean",
+            torch.tensor(self.scalar_target_mean, dtype=self.precision),
+        )
+        self.register_buffer(
+            "std",
+            torch.tensor(self.scalar_target_std, dtype=self.precision),
+        )
         self.init_hotpp_model()
         self.plot_gaus_pos = config['plot_gaus_pos']
         if self.config['hpc']:
@@ -108,7 +179,6 @@ class ELECTRA(L.LightningModule, IOMixIn):
             nn.Linear(self.units * 3, self.units * 3),
         )
 
-        self.precision = torch.float32
         if self.config["crystal"]:
             self.image_network = nn.Sequential(
                 nn.Linear(3 * self.units, self.units * 3),
@@ -205,8 +275,8 @@ class ELECTRA(L.LightningModule, IOMixIn):
                 output_dim=[self.config['hotpp_outdim']] * nlayers,
                 activate_fn=self.config['activation_type'],
                 head_activate_list=self.config['head_activate_list'],
-                mean=0.,
-                std=1.,
+                mean=self.scalar_target_mean,
+                std=self.scalar_target_std,
                 norm_factor=1.,
                 bilinear=False,
                 norm_heads=self.config['norm_heads'],
@@ -226,8 +296,8 @@ class ELECTRA(L.LightningModule, IOMixIn):
                 output_dim=[self.config['hotpp_outdim']] * nlayers,
                 activate_fn=self.config['activation_type'],
                 head_activate_list=self.config['head_activate_list'],
-                mean=0.,
-                std=1.,
+                mean=self.scalar_target_mean,
+                std=self.scalar_target_std,
                 norm_factor=1.,
                 bilinear=False,
                 conv_mode=self.config['conv_mode'],
@@ -457,6 +527,7 @@ class ELECTRA(L.LightningModule, IOMixIn):
         phi_out = self.phi_network(input_l0)
         pooled = phi_out.sum(dim=0)
         energy = self.rho_network(pooled).squeeze(-1)
+        energy = energy * self.std + self.mean
         
         result = {"cov": cov_final,
                   "pos_disp": pos_disp_final,
