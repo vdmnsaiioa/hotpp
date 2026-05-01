@@ -4,6 +4,7 @@ import torch
 from torch import nn
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import ModelCheckpoint, LearningRateMonitor
+import wandb
 import torch.nn.functional as F
 from torch.optim.swa_utils import AveragedModel
 from ase.data import atomic_numbers
@@ -513,6 +514,7 @@ def main(
         p_dict["Train"]["maxEpoch"] += ckpt["epoch"]
         p_dict["Train"]["maxStep"] += ckpt["global_step"]
 
+    wandb.init(project="electra3", dir=p_dict["outputDir"], config=p_dict)
     logger = pl.loggers.TensorBoardLogger(save_dir=p_dict["outputDir"])
     callbacks = [
         SaveModelCheckpoint(
@@ -558,6 +560,9 @@ def main(
             train_dataloaders=dataset.train_dataloader(),
             val_dataloaders=dataset.val_dataloader(),
         )
+
+    if wandb.run is not None:
+        wandb.finish()
 
 
 if __name__ == "__main__":
