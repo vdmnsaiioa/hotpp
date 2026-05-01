@@ -27,12 +27,12 @@ class UpdateNodeBlock(nn.Module):
         super().__init__()
         self.graph_conv = GraphConvLayer(
             radial_fn=radial_fn,
+            cutoff_fn=radial_fn.cutoff_fn,
             input_dim=input_dim,
             output_dim=output_dim,
             max_in_way=max_in_way,
             max_out_way=max_out_way,
             max_r_way=max_r_way,
-            conv_mode=conv_mode,
         )
         self.self_interact = MultiBodyLayer(
             max_n_body=max_n_body,
@@ -87,12 +87,12 @@ class UpdateEdgeBlock(nn.Module):
         super().__init__()
         self.graph_conv = GraphConvLayer(
             radial_fn=radial_fn,
+            cutoff_fn=radial_fn.cutoff_fn,
             input_dim=input_dim,
             output_dim=output_dim,
             max_in_way=max_in_way,
             max_out_way=max_out_way,
             max_r_way=max_r_way,
-            conv_mode=conv_mode,
         )
         self.self_interact = MultiBodyLayer(
             max_n_body=max_n_body,
@@ -194,6 +194,8 @@ class MiaoMiaoNet(MiaoNet):
         update_edge: bool = False,
     ):
         self.max_n_body = max_n_body
+        self.conv_mode = conv_mode
+        self.update_edge = update_edge
         super().__init__(
             embedding_layer,
             radial_fn,
@@ -206,8 +208,6 @@ class MiaoMiaoNet(MiaoNet):
             mean,
             std,
             norm_factor,
-            conv_mode,
-            update_edge,
         )
 
     def get_eq_blocks(
@@ -218,10 +218,14 @@ class MiaoMiaoNet(MiaoNet):
         max_out_way,
         hidden_nodes,
         norm_factor,
-        conv_mode,
-        update_edge,
         n_layers,
+        conv_mode=None,
+        update_edge=None,
     ):
+        if conv_mode is None:
+            conv_mode = self.conv_mode
+        if update_edge is None:
+            update_edge = self.update_edge
         return nn.ModuleList(
             [
                 MiaoMiaoBlock(
