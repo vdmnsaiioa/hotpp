@@ -5,6 +5,7 @@ from torch import nn
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import ModelCheckpoint, LearningRateMonitor
 import torch.nn.functional as F
+import wandb
 from torch.optim.swa_utils import AveragedModel
 from ase.data import atomic_numbers
 from ..utils import setup_seed, expand_para, EnvPara
@@ -58,7 +59,6 @@ DefaultPara = {
     },
     "Model": {
         "net": "miao",
-        "shareRadialPara": False,
         "shareRadialPara": False,
         "convMode": "node_j",
         "eleMode": "none",
@@ -512,7 +512,7 @@ def main(
         ckpt = torch.load(load_checkpoint)
         p_dict["Train"]["maxEpoch"] += ckpt["epoch"]
         p_dict["Train"]["maxStep"] += ckpt["global_step"]
-
+    wandb.init(project="electra3", dir=p_dict["outputDir"], config=p_dict)
     logger = pl.loggers.TensorBoardLogger(save_dir=p_dict["outputDir"])
     callbacks = [
         SaveModelCheckpoint(
@@ -546,18 +546,15 @@ def main(
             val_dataloaders=dataset.val_dataloader(),
             ckpt_path=load_checkpoint,
         )
-        trainer.fit(
-            lit_model,
-            train_dataloaders=dataset.train_dataloader(),
-            val_dataloaders=dataset.val_dataloader(),
-            ckpt_path=load_checkpoint,
-        )
     else:
         trainer.fit(
             lit_model,
             train_dataloaders=dataset.train_dataloader(),
             val_dataloaders=dataset.val_dataloader(),
         )
+    if wandb.run is not None:
+        wandb.finish()
+
 
 
 if __name__ == "__main__":
