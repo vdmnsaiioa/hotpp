@@ -27,12 +27,12 @@ class UpdateNodeBlock(nn.Module):
         super().__init__()
         self.graph_conv = GraphConvLayer(
             radial_fn=radial_fn,
+            cutoff_fn=radial_fn.cutoff_fn,
             input_dim=input_dim,
             output_dim=output_dim,
             max_in_way=max_in_way,
             max_out_way=max_out_way,
             max_r_way=max_r_way,
-            conv_mode=conv_mode,
         )
         self.self_interact = MultiBodyLayer(
             max_n_body=max_n_body,
@@ -87,12 +87,12 @@ class UpdateEdgeBlock(nn.Module):
         super().__init__()
         self.graph_conv = GraphConvLayer(
             radial_fn=radial_fn,
+            cutoff_fn=radial_fn.cutoff_fn,
             input_dim=input_dim,
             output_dim=output_dim,
             max_in_way=max_in_way,
             max_out_way=max_out_way,
             max_r_way=max_r_way,
-            conv_mode=conv_mode,
         )
         self.self_interact = MultiBodyLayer(
             max_n_body=max_n_body,
