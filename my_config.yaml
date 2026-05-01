@@ -1,0 +1,21 @@
+cutoff: 8
+precision: float
+
+Model:
+  net: miaomiao
+  convMode: node_j
+  updateEdge: no_update
+  activateFn: silu
+  nEmbedding: 64
+  nLayer: 6
+  maxRWay: 3
+  maxOutWay: 3
+  nHidden: 64
+  CutoffLayer:
+    type: poly
+    p: 5
+  RadialLayer:
+    type: besselMLP
+    nBasis: 3
+    nHidden: [64, 64]
+    activateFn: silu
