@@ -6,6 +6,8 @@ import torch
 import torch.nn.functional as F
 import logging
 
+HARTREE_TO_MEV = 27.2114 * 1000
+
 
 log = logging.getLogger(__name__)
 
@@ -50,12 +52,39 @@ class LitAtomicModule(pl.LightningModule):
             else:
                 return Loss(weights, loss_fn=F.mse_loss)
 
+    def _calculate_train_mae(self, batch):
+        target = self.p_dict["Train"]['targetProp']
+        weight = self.p_dict["Train"]['weight']
+        weights = {p: w for p, w in zip(target, weight)}
+        mae = {}
+        total_mae = torch.tensor(0.0, dtype=batch["n_atoms"].dtype, device=batch["n_atoms"].device)
+        for prop in weights:
+            if prop in Loss.atom_prop:
+                prop_mae = torch.mean(torch.abs(batch[f'{prop}_p'] - batch[f'{prop}_t']))
+            elif prop in Loss.structure_prop:
+                n_atoms = batch['n_atoms'].view(-1, *([1] * (batch[f'{prop}_p'].dim() - 1)))
+                prop_mae = torch.mean(torch.abs(batch[f'{prop}_p'] / n_atoms - batch[f'{prop}_t'] / n_atoms))
+            else:
+                continue
+            mae[prop] = prop_mae
+            total_mae = total_mae + prop_mae * weights[prop]
+        return total_mae, mae
+
     def training_step(self, batch, batch_idx):
         self.model(batch, self.p_dict["Train"]['targetProp'])
         loss, loss_dict = self.loss_calculator.get_loss(batch, verbose=True)
+        mae, mae_dict = self._calculate_train_mae(batch)
+
         self.log("train_loss", loss)
+        self.log("train_loss_hartree", loss)
+        self.log("train_loss_meV", loss * HARTREE_TO_MEV)
+        self.log("train_mae_hartree", mae)
+        self.log("train_mae_meV", mae * HARTREE_TO_MEV)
         for prop in loss_dict:
             self.log(f'train_{prop}', loss_dict[prop])
+            if prop in mae_dict:
+                self.log(f'train_{prop}_mae_hartree', mae_dict[prop])
+                self.log(f'train_{prop}_mae_meV', mae_dict[prop] * HARTREE_TO_MEV)
         return loss
 
     def validation_step(self, batch, batch_idx):
