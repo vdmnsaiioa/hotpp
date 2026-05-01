@@ -1,6 +1,16 @@
 cutoff: 8
 precision: float
 
+Data:
+  numWorkers: 4
+  type: ase
+  path: /home/energy/s234633/hotpp/data
+  trainSet: train_structures_with_energy2.traj
+  testSet: val_structures_with_energy.traj
+  trainBatch: 1
+  testBatch: 1
+  batchType: structure
+
 Model:
   net: miaomiao
   convMode: node_j
@@ -19,3 +29,8 @@ Model:
     nBasis: 3
     nHidden: [64, 64]
     activateFn: silu
+
+Train:
+  warmupSteps: 0
+  Optimizer:
+    learningRate: 0.00004
