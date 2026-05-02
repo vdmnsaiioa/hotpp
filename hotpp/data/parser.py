@@ -92,21 +92,27 @@ class DatasetParser:
         if self.data_dict["batchType"] == "structure":
             batch_sampler = BatchSampler(
                 sampler,
-                batch_size=self.data_dict["trainBatch"],
+                batch_size=batch,
                 drop_last=False,
             )
         elif self.data_dict["batchType"] == "edge":
             batch_sampler = MaxEdgeSampler(sampler, batch_size=batch)
         elif self.data_dict["batchType"] == "node":
             batch_sampler = MaxNodeSampler(sampler, batch_size=batch)
-        dataloader = DataLoader(
-            dataset,
-            batch_sampler=batch_sampler,
-            collate_fn=atoms_collate_fn,
-            num_workers=self.data_dict["numWorkers"],
-            pin_memory=self.data_dict["pinMemory"],
-        )
-        log.debug(f'numWorkers: {self.data_dict["numWorkers"]}')
+        num_workers = self.data_dict["numWorkers"]
+        dataloader_kwargs = {
+            "dataset": dataset,
+            "batch_sampler": batch_sampler,
+            "collate_fn": atoms_collate_fn,
+            "num_workers": num_workers,
+            "pin_memory": self.data_dict["pinMemory"],
+        }
+        if num_workers > 0:
+            dataloader_kwargs["persistent_workers"] = self.data_dict.get(
+                "persistentWorkers", True
+            )
+        dataloader = DataLoader(**dataloader_kwargs)
+        log.debug(f'numWorkers: {num_workers}')
         return dataloader
 
 
