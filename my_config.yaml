@@ -3,12 +3,13 @@ precision: float
 
 Data:
   numWorkers: 4
+  persistentWorkers: true
   type: ase
   path: /home/energy/s234633/hotpp/data
   trainSet: train_structures_with_energy2.traj
   testSet: val_structures_with_energy.traj
-  trainBatch: 8
-  testBatch: 8
+  trainBatch: 16
+  testBatch: 16
   batchType: structure
 
 Model:
@@ -31,12 +32,12 @@ Model:
     activateFn: silu
 
 Train:
-  maxEpoch: 300
+  maxEpoch: 10000
   maxStep: 200000
   targetProp: [energy, forces]
   weight: [0.1, 1.0]
-  evalStepInterval: 100
-  logInterval: 50
+  evalStepInterval: 1000
+  logInterval: 100
   warmupSteps: 2000
   Optimizer:
     type: Adam
