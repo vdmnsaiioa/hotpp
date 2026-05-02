@@ -7,8 +7,8 @@ Data:
   path: /home/energy/s234633/hotpp/data
   trainSet: train_structures_with_energy2.traj
   testSet: val_structures_with_energy.traj
-  trainBatch: 1
-  testBatch: 1
+  trainBatch: 8
+  testBatch: 8
   batchType: structure
 
 Model:
@@ -26,11 +26,23 @@ Model:
     p: 5
   RadialLayer:
     type: besselMLP
-    nBasis: 3
+    nBasis: 8
     nHidden: [64, 64]
     activateFn: silu
 
 Train:
-  warmupSteps: 0
+  maxEpoch: 300
+  maxStep: 200000
+  targetProp: [energy, forces]
+  weight: [0.1, 1.0]
+  evalStepInterval: 100
+  logInterval: 50
+  warmupSteps: 2000
   Optimizer:
-    learningRate: 0.00004
+    type: Adam
+    amsGrad: true
+    weightDecay: 1.0e-6
+    learningRate: 0.002
+  LrScheduler:
+    type: exponential
+    gamma: 0.995
